@@ -9,10 +9,11 @@ app = FastAPI(title="Conciliador Bancário GFSIS x Sicredi")
 default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://conciliador-bancario-gamma.vercel.app",
 ]
 
 env_origins = [
-    origin.strip()
+    origin.strip().rstrip("/")
     for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
@@ -27,9 +28,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.get("/")
 def root_healthcheck():
     return {"status": "ok", "service": "conciliador-bancario"}
+
 
 @app.get("/healthz")
 def healthz():
@@ -43,10 +46,12 @@ async def conciliar(
     ignore_tariffs: bool = Form(False),
 ):
     gfsis_bytes = await gfsis_pdf.read()
-    banco_bytes = await banco_pdf.read()
-
     gfsis_parsed = parse_gfsis_pdf(gfsis_bytes)
+    del gfsis_bytes
+
+    banco_bytes = await banco_pdf.read()
     banco_parsed = parse_banco_pdf(banco_bytes)
+    del banco_bytes
 
     resultado = reconcile_statements(
         gfsis_data=gfsis_parsed,

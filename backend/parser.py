@@ -1,9 +1,10 @@
+import gc
 import io
 import re
 import unicodedata
 from datetime import datetime
 from typing import Any
-import pdfplumber
+from pypdf import PdfReader
 
 
 def parse_brl(val_str: str) -> float:
@@ -22,10 +23,14 @@ def parse_date_obj(date_str: str) -> datetime:
 
 def extract_pdf_lines(file_bytes: bytes) -> list[str]:
     lines: list[str] = []
-    with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
-        for page in pdf.pages:
-            text = page.extract_text(layout=True) or ""
-            lines.extend(text.splitlines())
+    stream = io.BytesIO(file_bytes)
+    reader = PdfReader(stream)
+    for page in reader.pages:
+        text = page.extract_text(extraction_mode="layout") or ""
+        lines.extend(text.splitlines())
+    del reader
+    stream.close()
+    gc.collect()
     return lines
 
 
@@ -99,12 +104,22 @@ def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
 
         desc_upper = r["desc"].upper()
         is_tariff = "BANCO SICRED" in desc_upper and any(
-            k in desc_upper for k in ("CESTA", "LIQUIDAÇÃO DE", "LIQUIDACAO DE", "BAIXA DE", "MANUTENÇÃO DE", "MANUTENCAO DE")
+            k in desc_upper
+            for k in (
+                "CESTA",
+                "LIQUIDAÇÃO DE",
+                "LIQUIDACAO DE",
+                "BAIXA DE",
+                "MANUTENÇÃO DE",
+                "MANUTENCAO DE",
+            )
         )
         is_capital = "INTEGR.CAPITAL" in desc_upper
 
         pedido_match = re.search(r"pedido:\s*(\d+)", r["desc"], re.IGNORECASE)
-        pix_group_match = re.search(r"PIX DE\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+([^/]+)", r["desc"], re.IGNORECASE)
+        pix_group_match = re.search(
+            r"PIX DE\s+(\d{1,3}(?:\.\d{3})*,\d{2})\s+([^/]+)", r["desc"], re.IGNORECASE
+        )
 
         transactions.append(
             {
@@ -117,7 +132,9 @@ def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
                 "category": "TARIFA" if is_tariff else ("CAPITAL" if is_capital else "OPERACIONAL"),
                 "pedido": pedido_match.group(1) if pedido_match else None,
                 "pix_group_total": parse_brl(pix_group_match.group(1)) if pix_group_match else None,
-                "pix_group_payer": normalize_text(pix_group_match.group(2)) if pix_group_match else None,
+                "pix_group_payer": normalize_text(pix_group_match.group(2))
+                if pix_group_match
+                else None,
             }
         )
 
@@ -135,7 +152,12 @@ def classify_banco_row(desc: str, doc: str) -> str:
     d = desc.upper()
     if d.startswith(("TARIFA", "MANUTENCAO DE TITULOS")) or "CESTA" in d:
         return "TARIFA"
-    if "APLICACAO FINANCEIRA" in d or "RESG.APLIC" in d or "RESGATE APLICACAO" in d or doc == "CAPTACAO":
+    if (
+        "APLICACAO FINANCEIRA" in d
+        or "RESG.APLIC" in d
+        or "RESGATE APLICACAO" in d
+        or doc == "CAPTACAO"
+    ):
         return "APLICACAO_RESGATE"
     if "SOBRAS" in d or "AVISO PREVIO" in d:
         return "SOBRAS"
