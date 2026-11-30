@@ -123,7 +123,7 @@ def reconcile_statements(
                 )
                 break
 
-    # Etapa 4: Diferença de data (compensação D+1 / fim de semana) + Mesmo valor + Nome compatível
+    # Etapa 4: Diferença de data (até 5 dias - compensação / fim de semana) + Mesmo valor + Nome compatível
     for g in g_op:
         if g["id"] in matched_g:
             continue
@@ -137,7 +137,7 @@ def reconcile_statements(
             if b["val"] == g["val"]:
                 sc = token_overlap_score(g["desc"], b["desc"])
                 days_diff = abs((parse_date_obj(b["date"]) - g_dt).days)
-                if sc >= 1 and (sc > best_score or (sc == best_score and days_diff < min_days)):
+                if sc >= 1 and days_diff <= 5 and (sc > best_score or (sc == best_score and days_diff < min_days)):
                     best_score = sc
                     min_days = days_diff
                     best_b = b
@@ -147,6 +147,63 @@ def reconcile_statements(
             conciliados.append(
                 {
                     "tipo": "Data Divergente (Compensação/FDS)",
+                    "data_gfsis": g["date"],
+                    "data_banco": best_b["date"],
+                    "valor": g["val"],
+                    "desc_gfsis": g["desc"],
+                    "desc_banco": best_b["desc"],
+                }
+            )
+
+    # Etapa 4b: Mesmo valor em até 3 dias (sem exigir nome compatível)
+    for g in g_op:
+        if g["id"] in matched_g:
+            continue
+        g_dt = parse_date_obj(g["date"])
+        best_b = None
+        min_days = 999
+        for b in b_op:
+            if b["id"] in matched_b:
+                continue
+            if b["val"] == g["val"]:
+                days_diff = abs((parse_date_obj(b["date"]) - g_dt).days)
+                if days_diff <= 3 and days_diff < min_days:
+                    min_days = days_diff
+                    best_b = b
+        if best_b:
+            matched_g.add(g["id"])
+            matched_b.add(best_b["id"])
+            conciliados.append(
+                {
+                    "tipo": "Data Divergente (Até 3 dias)",
+                    "data_gfsis": g["date"],
+                    "data_banco": best_b["date"],
+                    "valor": g["val"],
+                    "desc_gfsis": g["desc"],
+                    "desc_banco": best_b["desc"],
+                }
+            )
+
+    # Etapa 4c: Pior cenário (4 a 5 dias com fim de semana) + Mesmo valor único na janela
+    for g in g_op:
+        if g["id"] in matched_g:
+            continue
+        g_dt = parse_date_obj(g["date"])
+        candidates_b = []
+        for b in b_op:
+            if b["id"] in matched_b:
+                continue
+            if b["val"] == g["val"]:
+                days_diff = abs((parse_date_obj(b["date"]) - g_dt).days)
+                if 4 <= days_diff <= 5:
+                    candidates_b.append((days_diff, b))
+        if len(candidates_b) == 1:
+            _, best_b = candidates_b[0]
+            matched_g.add(g["id"])
+            matched_b.add(best_b["id"])
+            conciliados.append(
+                {
+                    "tipo": "Data Divergente (FDS/4-5 dias)",
                     "data_gfsis": g["date"],
                     "data_banco": best_b["date"],
                     "valor": g["val"],
