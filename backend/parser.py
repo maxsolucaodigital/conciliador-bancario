@@ -17,6 +17,11 @@ HEADER_NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Captura dois valores monetários no fim da linha, aceitando "-45,00", "- 45,00" ou "45,00-"
+TWO_AMOUNTS_END_RE = re.compile(
+    r"([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s+([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$"
+)
+
 
 def extract_company_name(lines: list[str], stop_markers: tuple[str, ...]) -> str | None:
     candidates: list[str] = []
@@ -64,7 +69,19 @@ def extract_company_name(lines: list[str], stop_markers: tuple[str, ...]) -> str
 
 
 def parse_brl(val_str: str) -> float:
-    return round(float(val_str.replace(".", "").replace(",", ".")), 2)
+    cleaned = val_str.replace(" ", "").strip()
+    negative = False
+    if cleaned.startswith("-"):
+        negative = True
+        cleaned = cleaned[1:]
+    elif cleaned.endswith("-"):
+        negative = True
+        cleaned = cleaned[:-1]
+    elif cleaned.startswith("+"):
+        cleaned = cleaned[1:]
+
+    num = round(float(cleaned.replace(".", "").replace(",", ".")), 2)
+    return -num if negative else num
 
 
 def normalize_text(text: str) -> str:
@@ -82,12 +99,39 @@ def extract_pdf_lines(file_bytes: bytes) -> list[str]:
     stream = io.BytesIO(file_bytes)
     reader = PdfReader(stream)
     for page in reader.pages:
-        text = page.extract_text(extraction_mode="layout") or ""
+        text = page.extract_text() or ""
         lines.extend(text.splitlines())
     del reader
     stream.close()
     gc.collect()
     return lines
+
+
+def _normalize_gfsis_date(raw_date: str) -> str:
+    if len(raw_date) == 8:
+        return f"{raw_date[:6]}20{raw_date[6:]}"
+    return raw_date
+
+
+def _is_gfsis_noise_line(s: str) -> bool:
+    u = s.upper()
+    if u in ("\x0c", "HISTÓRICO", "HISTORICO", "VALOR", "SALDO", "DATA"):
+        return True
+    if u.startswith(
+        (
+            "EXTRATO DE CONTA",
+            "CONTA:",
+            "PERÍODO:",
+            "PERIODO:",
+            "DATA ",
+            "GFSIS - SISTEMA",
+            "EMITIDO EM",
+            "PÁGINA",
+            "PAGINA",
+        )
+    ):
+        return True
+    return False
 
 
 def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
@@ -110,16 +154,18 @@ def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
     saldo_final = 0.0
 
     for line in lines:
-        m_date = re.match(r"^\s*(\d{2}/\d{2}/\d{2})\s*(.*)$", line)
+        s = " ".join(line.strip().split())
+        if not s or _is_gfsis_noise_line(s):
+            continue
+
+        m_date = re.match(r"^(\d{2}/\d{2}/\d{2,4})\s*(.*)$", s)
         if m_date:
-            raw_date = m_date.group(1)
-            current_date = f"{raw_date[:6]}20{raw_date[6:]}"
+            # Inicia novo registro limpando qualquer resto anterior incompleto
+            current_date = _normalize_gfsis_date(m_date.group(1))
+            desc_parts = []
             rest = m_date.group(2).strip()
             if rest:
-                m_vals = re.search(
-                    r"(-?\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$",
-                    rest,
-                )
+                m_vals = TWO_AMOUNTS_END_RE.search(rest)
                 if m_vals:
                     desc = rest[: m_vals.start()].strip()
                     if desc:
@@ -136,18 +182,10 @@ def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
                 else:
                     desc_parts.append(rest)
         else:
-            s = line.strip()
-            if (
-                not s
-                or s.startswith(("Extrato de conta", "Conta:", "Período:", "Data ", "GFSIS - Sistema"))
-                or s == "\x0c"
-            ):
+            if not current_date:
                 continue
-            m_vals = re.search(
-                r"(-?\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$",
-                s,
-            )
-            if m_vals and current_date:
+            m_vals = TWO_AMOUNTS_END_RE.search(s)
+            if m_vals:
                 desc = s[: m_vals.start()].strip()
                 if desc:
                     desc_parts.append(desc)
@@ -255,22 +293,22 @@ def parse_banco_pdf(file_bytes: bytes) -> dict[str, Any]:
     in_future = False
 
     for line in lines:
-        s = line.strip()
+        s = " ".join(line.strip().split())
         if not s:
             continue
-        if s.startswith("Lançamentos Futuros"):
+        if s.startswith(("Lançamentos Futuros", "Lancamentos Futuros")):
             in_future = True
             continue
         if in_future:
             continue
-        if "SALDO ANTERIOR" in s:
-            m = re.search(r"(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$", s)
+        if "SALDO ANTERIOR" in s.upper():
+            m = re.search(r"([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$", s)
             if m:
                 saldo_anterior = parse_brl(m.group(1))
             continue
 
         m_row = re.match(
-            r"^(\d{2}/\d{2}/\d{4})\s+(.*?)\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$",
+            r"^(\d{2}/\d{2}/\d{4})\s+(.*?)\s+([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s+([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$",
             s,
         )
         if m_row:
