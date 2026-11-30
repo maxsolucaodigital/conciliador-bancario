@@ -7,6 +7,62 @@ from typing import Any
 from pypdf import PdfReader
 
 
+COMPANY_SUFFIX_RE = re.compile(
+    r"\b(?:LTDA|S/?A|EIRELI|ME|EPP|S\.A\.|LTDA\.)\b",
+    re.IGNORECASE,
+)
+
+HEADER_NOISE_RE = re.compile(
+    r"^(?:EXTRATO|CONTA|AGENCIA|AGÊNCIA|PERIODO|PERÍODO|DATA|SALDO|LANCAMENTOS|LANÇAMENTOS|GFSIS|SICREDI|COOPERATIVA|CPF|CNPJ|FOLHA|PAGINA|PÁGINA)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_company_name(lines: list[str], stop_markers: tuple[str, ...]) -> str | None:
+    candidates: list[str] = []
+
+    for line in lines[:25]:
+        s = " ".join(line.strip().split())
+        if not s:
+            continue
+        if any(s.upper().startswith(m.upper()) for m in stop_markers):
+            break
+        if HEADER_NOISE_RE.match(s):
+            continue
+        if re.fullmatch(r"[\d./,\-\s]+", s):
+            continue
+
+        m_label = re.match(
+            r"^(?:CLIENTE|TITULAR|EMPRESA|RAZAO SOCIAL|RAZÃO SOCIAL)\s*[:\-]\s*(.+)$",
+            s,
+            re.IGNORECASE,
+        )
+        if m_label:
+            val = m_label.group(1).strip(" -|")
+            if len(val) >= 3:
+                return val
+
+        if COMPANY_SUFFIX_RE.search(s):
+            cleaned = re.split(
+                r"\bCNPJ\b|\bCPF\b|\bCONTA\b|\bAG[ÊE]NCIA\b",
+                s,
+                maxsplit=1,
+                flags=re.IGNORECASE,
+            )[0].strip(" -|")
+            if len(cleaned) >= 3:
+                return cleaned
+
+        candidates.append(s)
+
+    for c in candidates:
+        if len(c) >= 5 and not re.search(
+            r"\b(?:PIX|TED|DOC|TARIFA|LIQ\.COBRANCA)\b", c, re.IGNORECASE
+        ):
+            return c
+
+    return None
+
+
 def parse_brl(val_str: str) -> float:
     return round(float(val_str.replace(".", "").replace(",", ".")), 2)
 
@@ -36,6 +92,17 @@ def extract_pdf_lines(file_bytes: bytes) -> list[str]:
 
 def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
     lines = extract_pdf_lines(file_bytes)
+    empresa_gfsis = extract_company_name(
+        lines,
+        stop_markers=(
+            "Extrato de conta",
+            "Conta:",
+            "Período:",
+            "Periodo:",
+            "Data ",
+            "SALDO INICIAL",
+        ),
+    )
     rows: list[dict[str, Any]] = []
     current_date: str | None = None
     desc_parts: list[str] = []
@@ -142,6 +209,7 @@ def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
         saldo_final = rows[-1]["saldo"]
 
     return {
+        "empresa": empresa_gfsis,
         "saldo_inicial": saldo_inicial,
         "saldo_final": saldo_final,
         "transactions": transactions,
@@ -172,6 +240,16 @@ def classify_banco_row(desc: str, doc: str) -> str:
 
 def parse_banco_pdf(file_bytes: bytes) -> dict[str, Any]:
     lines = extract_pdf_lines(file_bytes)
+    empresa_banco = extract_company_name(
+        lines,
+        stop_markers=(
+            "SALDO ANTERIOR",
+            "Lançamentos Futuros",
+            "Lancamentos Futuros",
+            "Data  Histórico",
+            "Data Histórico",
+        ),
+    )
     transactions: list[dict[str, Any]] = []
     saldo_anterior = 0.0
     in_future = False
@@ -219,6 +297,7 @@ def parse_banco_pdf(file_bytes: bytes) -> dict[str, Any]:
 
     saldo_final = transactions[-1]["saldo"] if transactions else saldo_anterior
     return {
+        "empresa": empresa_banco,
         "saldo_inicial": saldo_anterior,
         "saldo_final": saldo_final,
         "transactions": transactions,

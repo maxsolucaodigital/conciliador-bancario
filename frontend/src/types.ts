@@ -20,6 +20,7 @@ export interface ConciliatedItem {
 
 export interface ReconciliationResponse {
   resumo: {
+    empresa?: string | null;
     gfsis_saldo_inicial: number;
     gfsis_saldo_final: number;
     banco_saldo_inicial: number;

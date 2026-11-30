@@ -167,8 +167,15 @@ def reconcile_statements(
     g_tarifas_total = round(sum(t["val"] for t in g_tariffs), 2)
     b_tarifas_total = round(sum(t["val"] for t in b_tariffs), 2)
 
+    empresa_detectada = (
+        banco_data.get("empresa")
+        or gfsis_data.get("empresa")
+        or "Ceará Web Soluções Digitais Ltda."
+    )
+
     return {
         "resumo": {
+            "empresa": empresa_detectada,
             "gfsis_saldo_inicial": gfsis_data["saldo_inicial"],
             "gfsis_saldo_final": gfsis_data["saldo_final"],
             "banco_saldo_inicial": banco_data["saldo_inicial"],

@@ -46,6 +46,18 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [flowFilter, setFlowFilter] = useState<'TODOS' | 'ENTRADAS' | 'SAIDAS'>('TODOS');
 
+  const handleReset = () => {
+    setGfsisFile(null);
+    setBancoFile(null);
+    setData(null);
+    setError(null);
+    setActiveTab('comparacao');
+    setOriginFilter('TODOS');
+    setStatusFilter('TODOS');
+    setFlowFilter('TODOS');
+    setSearchTerm('');
+  };
+
   const handleReconcile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gfsisFile || !bancoFile) {
@@ -211,6 +223,9 @@ export default function App() {
     link.click();
   };
 
+  const empresaAtiva =
+    data?.resumo?.empresa?.trim() || 'Ceará Web Soluções Digitais Ltda.';
+
   const countBanco = data?.pendentes_banco.length ?? 0;
   const countGfsis = data?.pendentes_gfsis.length ?? 0;
   const countAmbos = data?.conciliados.length ?? 0;
@@ -229,7 +244,7 @@ export default function App() {
                 Conciliação Bancária GFSIS × Sicredi
               </h1>
               <p className="text-xs text-slate-500">
-                Ceará Web Soluções Digitais Ltda. — Conferência automatizada de extratos
+                {empresaAtiva} — Conferência automatizada de extratos
               </p>
             </div>
           </div>
@@ -300,14 +315,25 @@ export default function App() {
               Ocultar bloco de tarifas bancárias na visão executiva
             </label>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loading ? 'Processando PDFs...' : 'Executar Conciliação'}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={loading}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Limpar
+              </button>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                {loading ? 'Processando PDFs...' : 'Executar Conciliação'}
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -376,8 +402,8 @@ export default function App() {
                   <button
                     onClick={() => setActiveTab('comparacao')}
                     className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'comparacao'
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
                       }`}
                   >
                     Comparação Geral ({countTotal})
@@ -386,8 +412,8 @@ export default function App() {
                   <button
                     onClick={() => setActiveTab('so_no_banco')}
                     className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'so_no_banco'
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-rose-100 text-rose-800'
+                      : 'text-slate-600 hover:bg-slate-100'
                       }`}
                   >
                     Só no Banco ({countBanco})
@@ -396,8 +422,8 @@ export default function App() {
                   <button
                     onClick={() => setActiveTab('so_no_gfsis')}
                     className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'so_no_gfsis'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'text-slate-600 hover:bg-slate-100'
                       }`}
                   >
                     Só no GFSIS ({countGfsis})
@@ -406,8 +432,8 @@ export default function App() {
                   <button
                     onClick={() => setActiveTab('batendo')}
                     className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'batendo'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'text-slate-600 hover:bg-slate-100'
                       }`}
                   >
                     Batendo / Ambos ({countAmbos})
@@ -417,8 +443,8 @@ export default function App() {
                     <button
                       onClick={() => setActiveTab('tarifas')}
                       className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'tarifas'
-                          ? 'bg-slate-200 text-slate-900'
-                          : 'text-slate-600 hover:bg-slate-100'
+                        ? 'bg-slate-200 text-slate-900'
+                        : 'text-slate-600 hover:bg-slate-100'
                         }`}
                     >
                       Tarifas ({data.tarifas.gfsis.length})
