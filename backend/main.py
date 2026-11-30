@@ -27,10 +27,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 @app.get("/")
-def healthcheck():
+def root_healthcheck():
     return {"status": "ok", "service": "conciliador-bancario"}
+
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok"}
 
 
 @app.post("/api/conciliar")
