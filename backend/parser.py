@@ -17,17 +17,16 @@ HEADER_NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Captura dois valores monetários no fim da linha, aceitando "-45,00", "- 45,00" ou "45,00-"
-TWO_AMOUNTS_END_RE = re.compile(
-    r"([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s+([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$"
-)
+AMOUNT_TOKEN = r"[+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}(?:\s*[CD-])?"
+TWO_AMOUNTS_END_RE = re.compile(rf"({AMOUNT_TOKEN})\s+({AMOUNT_TOKEN})\s*$")
+ONE_AMOUNT_END_RE = re.compile(rf"({AMOUNT_TOKEN})\s*$")
 
 
 def extract_company_name(lines: list[str], stop_markers: tuple[str, ...]) -> str | None:
     candidates: list[str] = []
 
     for line in lines[:25]:
-        s = " ".join(line.strip().split())
+        s = " ".join(line.replace("\x0c", " ").strip().split())
         if not s:
             continue
         if any(s.upper().startswith(m.upper()) for m in stop_markers):
@@ -69,16 +68,23 @@ def extract_company_name(lines: list[str], stop_markers: tuple[str, ...]) -> str
 
 
 def parse_brl(val_str: str) -> float:
-    cleaned = val_str.replace(" ", "").strip()
+    cleaned = val_str.replace(" ", "").strip().upper()
     negative = False
+
     if cleaned.startswith("-"):
         negative = True
         cleaned = cleaned[1:]
-    elif cleaned.endswith("-"):
-        negative = True
-        cleaned = cleaned[:-1]
     elif cleaned.startswith("+"):
         cleaned = cleaned[1:]
+
+    if cleaned.endswith("-"):
+        negative = True
+        cleaned = cleaned[:-1]
+    elif cleaned.endswith("D"):
+        negative = True
+        cleaned = cleaned[:-1]
+    elif cleaned.endswith("C"):
+        cleaned = cleaned[:-1]
 
     num = round(float(cleaned.replace(".", "").replace(",", ".")), 2)
     return -num if negative else num
@@ -99,7 +105,7 @@ def extract_pdf_lines(file_bytes: bytes) -> list[str]:
     stream = io.BytesIO(file_bytes)
     reader = PdfReader(stream)
     for page in reader.pages:
-        text = page.extract_text() or ""
+        text = page.extract_text(extraction_mode="layout") or ""
         lines.extend(text.splitlines())
     del reader
     stream.close()
@@ -115,7 +121,7 @@ def _normalize_gfsis_date(raw_date: str) -> str:
 
 def _is_gfsis_noise_line(s: str) -> bool:
     u = s.upper()
-    if u in ("\x0c", "HISTÓRICO", "HISTORICO", "VALOR", "SALDO", "DATA"):
+    if u in ("HISTÓRICO", "HISTORICO", "VALOR", "SALDO", "DATA"):
         return True
     if u.startswith(
         (
@@ -147,59 +153,77 @@ def parse_gfsis_pdf(file_bytes: bytes) -> dict[str, Any]:
             "SALDO INICIAL",
         ),
     )
+
     rows: list[dict[str, Any]] = []
     current_date: str | None = None
     desc_parts: list[str] = []
     saldo_inicial = 0.0
     saldo_final = 0.0
 
-    for line in lines:
+    for raw_line in lines:
+        line = raw_line.replace("\x0c", " ")
         s = " ".join(line.strip().split())
         if not s or _is_gfsis_noise_line(s):
             continue
 
         m_date = re.match(r"^(\d{2}/\d{2}/\d{2,4})\s*(.*)$", s)
         if m_date:
-            # Inicia novo registro limpando qualquer resto anterior incompleto
             current_date = _normalize_gfsis_date(m_date.group(1))
             desc_parts = []
             rest = m_date.group(2).strip()
             if rest:
-                m_vals = TWO_AMOUNTS_END_RE.search(rest)
-                if m_vals:
-                    desc = rest[: m_vals.start()].strip()
+                m_two = TWO_AMOUNTS_END_RE.search(rest)
+                if m_two:
+                    desc = rest[: m_two.start()].strip()
                     if desc:
                         desc_parts.append(desc)
                     rows.append(
                         {
                             "date": current_date,
                             "desc": " ".join(desc_parts),
-                            "val": parse_brl(m_vals.group(1)),
-                            "saldo": parse_brl(m_vals.group(2)),
+                            "val": parse_brl(m_two.group(1)),
+                            "saldo": parse_brl(m_two.group(2)),
                         }
                     )
                     desc_parts = []
                 else:
-                    desc_parts.append(rest)
+                    m_one = ONE_AMOUNT_END_RE.search(rest)
+                    if m_one and rest[: m_one.start()].strip():
+                        desc = rest[: m_one.start()].strip()
+                        rows.append(
+                            {
+                                "date": current_date,
+                                "desc": desc,
+                                "val": parse_brl(m_one.group(1)),
+                                "saldo": rows[-1]["saldo"] if rows else 0.0,
+                            }
+                        )
+                        desc_parts = []
+                    else:
+                        desc_parts.append(rest)
         else:
             if not current_date:
                 continue
-            m_vals = TWO_AMOUNTS_END_RE.search(s)
-            if m_vals:
-                desc = s[: m_vals.start()].strip()
+
+            m_two = TWO_AMOUNTS_END_RE.search(s)
+            if m_two:
+                desc = s[: m_two.start()].strip()
                 if desc:
                     desc_parts.append(desc)
                 rows.append(
                     {
                         "date": current_date,
                         "desc": " ".join(desc_parts),
-                        "val": parse_brl(m_vals.group(1)),
-                        "saldo": parse_brl(m_vals.group(2)),
+                        "val": parse_brl(m_two.group(1)),
+                        "saldo": parse_brl(m_two.group(2)),
                     }
                 )
                 desc_parts = []
-            else:
+            elif desc_parts:
                 desc_parts.append(s)
+            elif rows:
+                # Linha de continuação após os valores já terem sido lidos na linha anterior
+                rows[-1]["desc"] = f"{rows[-1]['desc']} {s}".strip()
 
     transactions: list[dict[str, Any]] = []
     for r in rows:
@@ -288,12 +312,13 @@ def parse_banco_pdf(file_bytes: bytes) -> dict[str, Any]:
             "Data Histórico",
         ),
     )
+
     transactions: list[dict[str, Any]] = []
     saldo_anterior = 0.0
     in_future = False
 
-    for line in lines:
-        s = " ".join(line.strip().split())
+    for raw_line in lines:
+        s = " ".join(raw_line.replace("\x0c", " ").strip().split())
         if not s:
             continue
         if s.startswith(("Lançamentos Futuros", "Lancamentos Futuros")):
@@ -302,13 +327,13 @@ def parse_banco_pdf(file_bytes: bytes) -> dict[str, Any]:
         if in_future:
             continue
         if "SALDO ANTERIOR" in s.upper():
-            m = re.search(r"([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$", s)
+            m = ONE_AMOUNT_END_RE.search(s)
             if m:
                 saldo_anterior = parse_brl(m.group(1))
             continue
 
         m_row = re.match(
-            r"^(\d{2}/\d{2}/\d{4})\s+(.*?)\s+([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s+([+-]?\s*\d{1,3}(?:\.\d{3})*,\d{2}-?)\s*$",
+            rf"^(\d{{2}}/\d{{2}}/\d{{4}})\s+(.*?)\s+({AMOUNT_TOKEN})\s+({AMOUNT_TOKEN})\s*$",
             s,
         )
         if m_row:

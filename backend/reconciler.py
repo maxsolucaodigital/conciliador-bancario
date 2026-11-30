@@ -101,29 +101,7 @@ def reconcile_statements(
                 }
             )
 
-    # Etapa 3: Mesma data + Mesmo valor (quando o nome no boleto é do sócio/terceiro)
-    for g in g_op:
-        if g["id"] in matched_g:
-            continue
-        for b in b_op:
-            if b["id"] in matched_b:
-                continue
-            if b["date"] == g["date"] and b["val"] == g["val"]:
-                matched_g.add(g["id"])
-                matched_b.add(b["id"])
-                conciliados.append(
-                    {
-                        "tipo": "Exato (Data + Valor)",
-                        "data_gfsis": g["date"],
-                        "data_banco": b["date"],
-                        "valor": g["val"],
-                        "desc_gfsis": g["desc"],
-                        "desc_banco": b["desc"],
-                    }
-                )
-                break
-
-    # Etapa 4: Diferença de data (até 5 dias - compensação / fim de semana) + Mesmo valor + Nome compatível
+    # Etapa 3: Diferença de data (até 5 dias - compensação / fim de semana) + Mesmo valor + Nome compatível
     for g in g_op:
         if g["id"] in matched_g:
             continue
@@ -155,7 +133,29 @@ def reconcile_statements(
                 }
             )
 
-    # Etapa 4b: Mesmo valor em até 3 dias (sem exigir nome compatível)
+    # Etapa 4: Mesma data + Mesmo valor (quando o nome no boleto é do sócio/terceiro)
+    for g in g_op:
+        if g["id"] in matched_g:
+            continue
+        for b in b_op:
+            if b["id"] in matched_b:
+                continue
+            if b["date"] == g["date"] and b["val"] == g["val"]:
+                matched_g.add(g["id"])
+                matched_b.add(b["id"])
+                conciliados.append(
+                    {
+                        "tipo": "Exato (Data + Valor)",
+                        "data_gfsis": g["date"],
+                        "data_banco": b["date"],
+                        "valor": g["val"],
+                        "desc_gfsis": g["desc"],
+                        "desc_banco": b["desc"],
+                    }
+                )
+                break
+
+    # Etapa 5: Mesmo valor em até 3 dias (sem exigir nome compatível)
     for g in g_op:
         if g["id"] in matched_g:
             continue
@@ -184,7 +184,7 @@ def reconcile_statements(
                 }
             )
 
-    # Etapa 4c: Pior cenário (4 a 5 dias com fim de semana) + Mesmo valor único na janela
+    # Etapa 6: Pior cenário (4 a 5 dias com fim de semana) + Mesmo valor único na janela
     for g in g_op:
         if g["id"] in matched_g:
             continue
