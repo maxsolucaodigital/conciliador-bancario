@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from parser import parse_banco_pdf, parse_gfsis_pdf
@@ -5,13 +6,31 @@ from reconciler import reconcile_statements
 
 app = FastAPI(title="Conciliador Bancário GFSIS x Sicredi")
 
+default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+env_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+allowed_origins = list(dict.fromkeys(default_origins + env_origins))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/")
+def healthcheck():
+    return {"status": "ok", "service": "conciliador-bancario"}
 
 
 @app.post("/api/conciliar")

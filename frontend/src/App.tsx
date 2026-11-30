@@ -62,7 +62,8 @@ export default function App() {
       formData.append('banco_pdf', bancoFile);
       formData.append('ignore_tariffs', String(ignoreTariffs));
 
-      const response = await fetch('http://localhost:8000/api/conciliar', {
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+      const response = await fetch(`${apiUrl}/api/conciliar`, {
         method: 'POST',
         body: formData,
       });
@@ -374,44 +375,40 @@ export default function App() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => setActiveTab('comparacao')}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                      activeTab === 'comparacao'
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'comparacao'
                         ? 'bg-slate-900 text-white'
                         : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     Comparação Geral ({countTotal})
                   </button>
 
                   <button
                     onClick={() => setActiveTab('so_no_banco')}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                      activeTab === 'so_no_banco'
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'so_no_banco'
                         ? 'bg-rose-100 text-rose-800'
                         : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     Só no Banco ({countBanco})
                   </button>
 
                   <button
                     onClick={() => setActiveTab('so_no_gfsis')}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                      activeTab === 'so_no_gfsis'
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'so_no_gfsis'
                         ? 'bg-amber-100 text-amber-800'
                         : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     Só no GFSIS ({countGfsis})
                   </button>
 
                   <button
                     onClick={() => setActiveTab('batendo')}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                      activeTab === 'batendo'
+                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'batendo'
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     Batendo / Ambos ({countAmbos})
                   </button>
@@ -419,11 +416,10 @@ export default function App() {
                   {!data.resumo.ignore_tariffs && (
                     <button
                       onClick={() => setActiveTab('tarifas')}
-                      className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                        activeTab === 'tarifas'
+                      className={`rounded-lg px-3 py-1.5 text-sm font-medium ${activeTab === 'tarifas'
                           ? 'bg-slate-200 text-slate-900'
                           : 'text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       Tarifas ({data.tarifas.gfsis.length})
                     </button>
@@ -507,8 +503,8 @@ export default function App() {
                           row.origem === 'BANCO'
                             ? 'bg-rose-100 text-rose-800'
                             : row.origem === 'GFSIS'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-emerald-100 text-emerald-800';
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-emerald-100 text-emerald-800';
 
                         return (
                           <tr key={row.id} className="hover:bg-slate-50 align-top">
@@ -551,9 +547,8 @@ export default function App() {
                               )}
                             </td>
                             <td
-                              className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${
-                                row.valor < 0 ? 'text-rose-600' : 'text-emerald-600'
-                              }`}
+                              className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${row.valor < 0 ? 'text-rose-600' : 'text-emerald-600'
+                                }`}
                             >
                               {formatBRL(row.valor)}
                             </td>
