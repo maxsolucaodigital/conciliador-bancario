@@ -224,7 +224,7 @@ export default function App() {
   };
 
   const empresaAtiva =
-    data?.resumo?.empresa?.trim() || 'Ceará Web Soluções Digitais Ltda.';
+    data?.resumo?.empresa?.trim() || '';
 
   const countBanco = data?.pendentes_banco.length ?? 0;
   const countGfsis = data?.pendentes_gfsis.length ?? 0;
