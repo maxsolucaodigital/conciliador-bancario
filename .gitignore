@@ -1,0 +1,20 @@
+@"
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+backend/venv/
+backend/.venv/
+.env
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env*
+
+# Sistema e arquivos locais
+.DS_Store
+Thumbs.db
+*.pdf
+*.csv
+"@ | Out-File -FilePath .gitignore -Encoding utf8
