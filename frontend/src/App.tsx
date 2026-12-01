@@ -269,11 +269,11 @@ export default function App() {
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-700">
-                1. Extrato Interno GFSIS (PDF)
+                1. Lançamentos GFSIS (PDF)
               </label>
               <label className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-3 hover:border-emerald-500">
                 <span className="truncate text-sm text-slate-600">
-                  {gfsisFile ? gfsisFile.name : 'Selecionar gfsis.pdf...'}
+                  {gfsisFile ? gfsisFile.name : 'Selecionar arquivo.pdf...'}
                 </span>
                 <FileUp className="h-5 w-5 text-slate-400" />
                 <input
@@ -287,11 +287,11 @@ export default function App() {
 
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-700">
-                2. Extrato Bancário Sicredi (PDF)
+                2. Extrato Bancário (PDF)
               </label>
               <label className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-3 hover:border-emerald-500">
                 <span className="truncate text-sm text-slate-600">
-                  {bancoFile ? bancoFile.name : 'Selecionar banco.pdf...'}
+                  {bancoFile ? bancoFile.name : 'Selecionar arquivo.pdf...'}
                 </span>
                 <FileUp className="h-5 w-5 text-slate-400" />
                 <input
@@ -377,7 +377,7 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
+              {/* <div className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-xs font-semibold uppercase text-slate-500">
                   Diferenças de Totais
                 </p>
@@ -392,7 +392,7 @@ export default function App() {
                     Tarifas + Capital: {formatBRL(data.resumo.dif_tarifas_capital)}
                   </p>
                 )}
-              </div>
+              </div> */}
             </div>
 
             {/* Painel principal de comparação */}

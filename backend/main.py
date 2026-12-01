@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from parser import parse_banco_pdf, parse_gfsis_pdf
 from reconciler import reconcile_statements
 
-app = FastAPI(title="Conciliador Bancário GFSIS x Sicredi")
+app = FastAPI(title="Conciliador Bancário")
 
 default_origins = [
     "http://localhost:5173",
