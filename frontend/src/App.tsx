@@ -241,7 +241,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-lg font-semibold text-slate-900">
-                Conciliação Bancária GFSIS × Sicredi
+                Conciliação Bancária
               </h1>
               <p className="text-xs text-slate-500">
                 {empresaAtiva} — Conferência automatizada de extratos
