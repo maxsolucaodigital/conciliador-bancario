@@ -1,3 +1,4 @@
+import gc
 import os
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "https://conciliador-bancario-gamma.vercel.app",
+    "https://cearacertificacao-conciliador.vercel.app",
 ]
 
 env_origins = [
@@ -29,12 +31,12 @@ app.add_middleware(
 )
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root_healthcheck():
     return {"status": "ok", "service": "conciliador-bancario"}
 
 
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz():
     return {"status": "ok"}
 
@@ -58,4 +60,6 @@ async def conciliar(
         banco_data=banco_parsed,
         ignore_tariffs=ignore_tariffs,
     )
+    del gfsis_parsed, banco_parsed
+    gc.collect()
     return resultado
